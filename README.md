@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CAMPUSGIT — RGMCET GitHub Management Platform
 
-## Getting Started
+Centralized college-level GitHub management platform for **Rajeev Gandhi Memorial College of Engineering and Technology (RGMCET)**.
 
-First, run the development server:
+## Roles
+1. **Super Admin** — Full platform, department, user, GitHub config, and system health administration.
+2. **Principal** — College-wide read-only overview and Department → HOD → Faculty → Student drill-down.
+3. **HOD** — Department-scoped management, faculty-student mapping, and department reports.
+4. **Faculty** — Mentoring dashboard scoped strictly to assigned students.
+5. **Student** — Individual GitHub OAuth connection, repository tracking, contribution calendar, technology tags, and CAMPUSGIT login history.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Quick Start (Local)
+1. Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `AUTH_SECRET`, and `TOKEN_ENCRYPTION_KEY`.
+2. Start PostgreSQL (or run `docker compose up -d postgres`).
+3. Run database migrations:
+   ```bash
+   npx prisma migrate deploy
+   ```
+4. Start the Next.js server:
+   ```bash
+   npm run dev
+   ```
+5. Visit `http://localhost:3000/setup` to create the initial Super Admin account, or for local development/trial run:
+   ```bash
+   npm run db:seed
+   ```
+6. Run the background job worker (in a separate terminal):
+   ```bash
+   npx tsx src/jobs/run-worker.ts
+   ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Scripts
+- `npm run dev` — Start development server
+- `npm run build` — Build production bundle
+- `npm run test` — Run Vitest unit, component, and security tests
+- `npm run test:e2e` — Run Playwright E2E tests
+- `npm run worker` — Run pg-boss background worker
+- `npm run db:seed` — Seed local development/demo accounts (non-production only)
