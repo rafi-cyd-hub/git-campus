@@ -20,7 +20,7 @@ Centralized college-level GitHub management platform for **Rajeev Gandhi Memoria
    ```bash
    npm run dev
    ```
-5. Visit `http://localhost:3000/setup` to create the initial Super Admin account, or for local development/trial run:
+5. Visit `http://localhost:3000/setup` to create the initial Super Admin account, or set `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` in `.env` and run:
    ```bash
    npm run db:seed
    ```
