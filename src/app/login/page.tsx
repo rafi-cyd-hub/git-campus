@@ -81,39 +81,69 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-        {/* Welcome & Branding Section */}
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="space-y-6"
-        >
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xs flex items-center justify-center">
-              <Image
-                src="/images/rgmcet-logo.jpg"
-                alt="RGMCET Official Logo"
-                width={56}
-                height={56}
-                className="h-14 w-14 object-contain"
-                priority
-              />
-            </div>
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700">
-                <GitBranch className="h-3.5 w-3.5" />
-                CAMPUSGIT
-              </div>
-              <h1 className="mt-1.5 text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-                Rajeev Gandhi Memorial College of Engineering and Technology
-              </h1>
-              <p className="text-xs font-medium text-slate-500">
-                (RGMCET) · Nandyal · Established 1995
-              </p>
-            </div>
+    <div className="min-h-screen bg-white flex flex-col">
+      {/* Top Institutional Header matching RGMCET Portal Banner */}
+      <header className="w-full border-b border-slate-800 bg-slate-900 px-4 py-2.5 text-white sm:px-8 shadow-sm">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 shadow-xs">
+            <Image
+              src="/images/rgmcet-logo.jpg"
+              alt="RGMCET Official Logo"
+              width={44}
+              height={44}
+              className="h-10 w-10 object-contain"
+              priority
+            />
           </div>
+          <div className="flex-1 text-center min-w-0">
+            <h1 className="truncate text-xs sm:text-base md:text-lg font-bold tracking-wide uppercase text-white">
+              RAJEEV GANDHI MEMORIAL COLLEGE OF ENGINEERING &amp; TECHNOLOGY
+            </h1>
+            <p className="text-[11px] sm:text-xs font-semibold tracking-widest uppercase text-slate-300">
+              (AUTONOMOUS)
+            </p>
+          </div>
+          <div className="hidden sm:flex shrink-0 items-center">
+            <span className="rounded-md bg-blue-600/25 border border-blue-400/40 px-2.5 py-1 text-xs font-semibold tracking-wide text-blue-200">
+              CAMPUSGIT
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <div className="flex-1 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+          {/* Welcome & Branding Section */}
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="space-y-6"
+          >
+            <div className="flex items-center gap-4">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xs flex items-center justify-center">
+                <Image
+                  src="/images/rgmcet-logo.jpg"
+                  alt="RGMCET Emblem"
+                  width={56}
+                  height={56}
+                  className="h-14 w-14 object-contain"
+                  priority
+                />
+              </div>
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700">
+                  <GitBranch className="h-3.5 w-3.5" />
+                  CAMPUSGIT
+                </div>
+                <p className="mt-1.5 text-base sm:text-lg font-bold uppercase tracking-wide text-slate-900 leading-snug">
+                  RAJEEV GANDHI MEMORIAL COLLEGE OF ENGINEERING &amp; TECHNOLOGY
+                </p>
+                <p className="text-xs font-semibold tracking-wider text-slate-600">
+                  (AUTONOMOUS) · Nandyal · Estd. 1995
+                </p>
+              </div>
+            </div>
 
           <div className="space-y-3">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
@@ -298,6 +328,7 @@ export default function LoginPage() {
             </CardContent>
           </Card>
         </motion.div>
+        </div>
       </div>
     </div>
   );

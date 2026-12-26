@@ -135,6 +135,17 @@ export function SuperAdminDashboardClient() {
     academicYear: AcademicYear.FIRST_YEAR as AcademicYear,
   });
   const [actionError, setActionError] = useState<string | null>(null);
+  const [bootstrapDialogOpen, setBootstrapDialogOpen] = useState(false);
+  const [bootstrapPassword, setBootstrapPassword] = useState("");
+  const [bootstrapSubmitting, setBootstrapSubmitting] = useState(false);
+  const [bootstrapResult, setBootstrapResult] = useState<Array<{
+    role: Role;
+    name: string;
+    email: string;
+    departmentCode?: string;
+    employeeId?: string;
+    status: string;
+  }> | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{
     type: "user-status" | "dept-status";
     id: string;
@@ -372,6 +383,16 @@ export function SuperAdminDashboardClient() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setActionError(null);
+              setBootstrapResult(null);
+              setBootstrapDialogOpen(true);
+            }}
+          >
+            <Users className="h-4 w-4" /> Provision Principal, HODs &amp; 5 Faculty
+          </Button>
           <Button variant="outline" onClick={() => setDeptDialogOpen(true)}>
             <Plus className="h-4 w-4" /> Add Department
           </Button>
@@ -780,6 +801,117 @@ export function SuperAdminDashboardClient() {
               <Button type="submit">Create Account</Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Provision RGMCET College Structure Dialog */}
+      <Dialog open={bootstrapDialogOpen} onOpenChange={setBootstrapDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Provision RGMCET Departments, Principal, HODs &amp; 5 Demo Faculty
+            </DialogTitle>
+          </DialogHeader>
+          {bootstrapResult ? (
+            <div className="space-y-4">
+              <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                Provisioning completed across 6 RGMCET departments (CSE, ECE,
+                EEE, MECH, CIVIL, AIDS).
+              </p>
+              <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
+                {bootstrapResult.map((acc) => (
+                  <div
+                    key={acc.email}
+                    className="flex items-center justify-between px-3 py-2 gap-2"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-900">
+                        {acc.email}
+                      </span>{" "}
+                      <span className="text-slate-500">({acc.name})</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="purple">{acc.role}</Badge>
+                      <Badge
+                        variant={
+                          acc.status === "created" ? "green" : "secondary"
+                        }
+                      >
+                        {acc.status}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => setBootstrapDialogOpen(false)}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setActionError(null);
+                setBootstrapSubmitting(true);
+                try {
+                  const res = await fetch("/api/admin/bootstrap-college", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      defaultPassword: bootstrapPassword,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (!json.success) {
+                    setActionError(json.error || "Provisioning failed");
+                    return;
+                  }
+                  setBootstrapResult(json.data.accounts);
+                  setBootstrapPassword("");
+                  loadData();
+                } finally {
+                  setBootstrapSubmitting(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              <p className="text-xs text-slate-600">
+                This will create (or skip if already existing): 6 RGMCET
+                departments (CSE, ECE, EEE, MECH, CIVIL, AIDS), 1 Principal
+                (`principal@rgmcet.edu.in`), 6 department HODs
+                (`hod.&lt;dept&gt;@rgmcet.edu.in`), and 5 demo Faculty accounts
+                (`faculty1.cse@rgmcet.edu.in` through `faculty5.aids@rgmcet.edu.in`).
+              </p>
+              {actionError && (
+                <p className="text-xs text-red-600">{actionError}</p>
+              )}
+              <div className="space-y-1">
+                <Label>Initial Password for Provisioned Accounts (min 8 chars)</Label>
+                <Input
+                  required
+                  type="password"
+                  minLength={8}
+                  placeholder="Enter initial password"
+                  value={bootstrapPassword}
+                  onChange={(e) => setBootstrapPassword(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setBootstrapDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={bootstrapSubmitting}>
+                  {bootstrapSubmitting ? "Provisioning..." : "Provision Accounts"}
+                </Button>
+              </div>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 

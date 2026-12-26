@@ -119,7 +119,7 @@ export function AppSidebar({
 
   const navContent = (
     <div className="flex h-full flex-col border-r border-slate-200 bg-slate-50/70">
-      <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 bg-white lg:hidden">
         <CollegeBranding compact href={items[0]?.href ?? "/"} />
         {onCloseMobile && (
           <button

@@ -33,12 +33,12 @@ export function CollegeBranding({
             CAMPUSGIT
           </span>
           <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200">
-            RGMCET
+            AUTONOMOUS
           </span>
         </div>
         {!compact && (
-          <p className="truncate text-[11px] font-medium text-slate-500">
-            Rajeev Gandhi Memorial College of Engineering and Technology
+          <p className="truncate text-[11px] font-semibold uppercase text-slate-600">
+            RAJEEV GANDHI MEMORIAL COLLEGE OF ENGINEERING &amp; TECHNOLOGY
           </p>
         )}
       </div>

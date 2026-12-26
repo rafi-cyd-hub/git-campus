@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { TechCategory } from "@prisma/client";
+import { Role, TechCategory } from "@prisma/client";
 import { ContributionCalendar } from "@/components/shared/ContributionCalendar";
 import { RepositoryCard } from "@/components/shared/RepositoryCard";
 import { TechnologyTag } from "@/components/shared/TechnologyTag";
+import { AppHeader } from "@/components/shared/AppHeader";
 import LoginPage from "@/app/login/page";
 
 describe("CAMPUSGIT UI Components", () => {
@@ -77,11 +78,33 @@ describe("CAMPUSGIT UI Components", () => {
   it("renders LoginPage with RGMCET branding and password visibility toggle", () => {
     render(<LoginPage />);
     expect(
-      screen.getByText(/Rajeev Gandhi Memorial College of Engineering and Technology/i)
-    ).toBeInTheDocument();
+      screen.getAllByText(
+        /RAJEEV GANDHI MEMORIAL COLLEGE OF ENGINEERING & TECHNOLOGY/i
+      ).length
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\(AUTONOMOUS\)/i).length).toBeGreaterThan(0);
     const pwdInput = screen.getByLabelText("Password") as HTMLInputElement;
     expect(pwdInput.type).toBe("password");
     fireEvent.click(screen.getByLabelText("Show password"));
     expect(pwdInput.type).toBe("text");
+  });
+
+  it("renders AppHeader with official RGMCET logo and Autonomous banner", () => {
+    render(
+      <AppHeader
+        user={{
+          name: "Principal",
+          email: "principal@rgmcet.edu.in",
+          role: Role.PRINCIPAL,
+        }}
+      />
+    );
+    expect(
+      screen.getByText(
+        /RAJEEV GANDHI MEMORIAL COLLEGE OF ENGINEERING & TECHNOLOGY/i
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText("(AUTONOMOUS)")).toBeInTheDocument();
+    expect(screen.getByAltText("RGMCET Official Logo")).toBeInTheDocument();
   });
 });
