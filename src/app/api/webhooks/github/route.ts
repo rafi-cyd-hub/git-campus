@@ -11,7 +11,16 @@ import {
   unauthorized,
 } from "@/lib/api-response";
 
-const SUPPORTED_EVENTS = new Set(["push", "pull_request", "repository"]);
+const SUPPORTED_EVENTS = new Set([
+  "push",
+  "pull_request",
+  "pull_request_review",
+  "issues",
+  "membership",
+  "repository",
+  "release",
+  "workflow_run",
+]);
 
 export async function POST(req: NextRequest) {
   try {

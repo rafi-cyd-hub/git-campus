@@ -8,12 +8,15 @@ export async function GET(req: NextRequest) {
     const actor = await requireAuth();
     const sp = req.nextUrl.searchParams;
     const vis = sp.get("visibility");
+    const arch = sp.get("archived");
     const sortBy = sp.get("sortBy");
     const data = await listRepositories(actor, {
       search: sp.get("search") ?? undefined,
       language: sp.get("language") ?? undefined,
       visibility:
         vis === "public" || vis === "private" ? vis : undefined,
+      archived:
+        arch === "active" || arch === "archived" ? arch : undefined,
       studentId: sp.get("studentId") ?? undefined,
       departmentId: sp.get("departmentId") ?? undefined,
       sortBy:

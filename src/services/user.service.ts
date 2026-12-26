@@ -91,9 +91,12 @@ export async function listUsers(
             employeeId: true,
             designation: true,
             maxCapacity: true,
+            githubUsername: true,
+            githubProfileUrl: true,
             _count: {
               select: {
                 assignments: { where: { isActive: true } },
+                projectAssignments: true,
               },
             },
           },
@@ -103,6 +106,8 @@ export async function listUsers(
             id: true,
             registrationNumber: true,
             academicYear: true,
+            batch: true,
+            section: true,
             githubAccount: {
               select: {
                 id: true,
@@ -136,8 +141,11 @@ export interface CreateUserInput {
   employeeId?: string;
   designation?: string;
   maxCapacity?: number;
+  githubUsername?: string;
   registrationNumber?: string;
   academicYear?: AcademicYear;
+  batch?: string;
+  section?: string;
 }
 
 export async function createUserAccount(
@@ -236,12 +244,15 @@ export async function createUserAccount(
     }
 
     if (input.role === Role.FACULTY && effectiveDepartmentId) {
+      const ghUser = input.githubUsername?.trim();
       await tx.facultyProfile.create({
         data: {
           userId: user.id,
           employeeId: input.employeeId!.trim(),
           designation: input.designation!.trim(),
           maxCapacity: input.maxCapacity ?? 20,
+          githubUsername: ghUser || null,
+          githubProfileUrl: ghUser ? `https://github.com/${ghUser}` : null,
           departmentId: effectiveDepartmentId,
         },
       });
@@ -253,6 +264,8 @@ export async function createUserAccount(
           userId: user.id,
           registrationNumber: input.registrationNumber!.trim().toUpperCase(),
           academicYear: input.academicYear!,
+          batch: input.batch?.trim() || null,
+          section: input.section?.trim().toUpperCase() || null,
           departmentId: effectiveDepartmentId,
         },
       });

@@ -8,6 +8,7 @@ import {
 } from "@/lib/crypto";
 import {
   canAccessDepartment,
+  canAccessProjectRecord,
   canAccessStudentRecord,
   canHodManageTargetRole,
   hasPermission,
@@ -99,6 +100,66 @@ describe("RBAC & Security Scope Enforcement", () => {
         userId: "stu-2",
         departmentId: "dept-cse",
       })
+    ).toBe(false);
+  });
+
+  it("scopes Project access across Dean, HOD, Faculty, and Student", () => {
+    const proj = {
+      departmentId: "dept-cse",
+      facultyUserIds: ["fac-1"],
+      studentUserIds: ["stu-1"],
+    };
+
+    expect(
+      canAccessProjectRecord(
+        {
+          id: "dean-1",
+          email: "principal@rgmcet.edu.in",
+          name: "Dean",
+          role: Role.PRINCIPAL,
+          departmentId: null,
+        },
+        proj
+      )
+    ).toBe(true);
+
+    expect(
+      canAccessProjectRecord(
+        {
+          id: "hod-ece",
+          email: "hod.ece@rgmcet.edu.in",
+          name: "HOD ECE",
+          role: Role.HOD,
+          departmentId: "dept-ece",
+        },
+        proj
+      )
+    ).toBe(false);
+
+    expect(
+      canAccessProjectRecord(
+        {
+          id: "fac-1",
+          email: "fac1@rgmcet.edu.in",
+          name: "Fac 1",
+          role: Role.FACULTY,
+          departmentId: "dept-cse",
+        },
+        proj
+      )
+    ).toBe(true);
+
+    expect(
+      canAccessProjectRecord(
+        {
+          id: "stu-2",
+          email: "stu2@rgmcet.edu.in",
+          name: "Stu 2",
+          role: Role.STUDENT,
+          departmentId: "dept-cse",
+        },
+        proj
+      )
     ).toBe(false);
   });
 });

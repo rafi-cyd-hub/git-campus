@@ -25,6 +25,7 @@ interface ContributionCalendarProps {
   lastSyncAt: string | Date | null;
   lastSyncError: string | null;
   historyCoverageStart: string | Date | null;
+  summary?: { weeklyTotal: number; monthlyTotal: number };
   days: CalendarDayData[];
 }
 
@@ -43,6 +44,7 @@ export function ContributionCalendar({
   lastSyncAt,
   lastSyncError,
   historyCoverageStart,
+  summary,
   days,
 }: ContributionCalendarProps) {
   const [selectedDay, setSelectedDay] = useState<CalendarDayData | null>(null);
@@ -157,6 +159,11 @@ export function ContributionCalendar({
             <span className="h-3 w-3 rounded-[2px] bg-emerald-700 inline-block" />
             <span>More</span>
           </div>
+          {summary && hasHistory && (
+            <span className="font-medium text-slate-600">
+              7d: {summary.weeklyTotal} · 30d: {summary.monthlyTotal} activities
+            </span>
+          )}
           {historyCoverageStart && (
             <span>
               Coverage from{" "}

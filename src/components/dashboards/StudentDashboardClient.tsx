@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   FolderGit2,
   GitCommitHorizontal,
   GitPullRequest,
+  KanbanSquare,
   Link2,
   RefreshCw,
   Unlink,
 } from "lucide-react";
+import { ProjectStatus } from "@prisma/client";
 import { StatCard } from "@/components/shared/StatCard";
 import { RepositoryCard, RepositoryCardData } from "@/components/shared/RepositoryCard";
 import {
@@ -28,8 +31,18 @@ interface StudentDashboardData {
     id: string;
     registrationNumber: string;
     academicYear: string;
+    batch: string | null;
+    section: string | null;
     user: { id: string; name: string; email: string; lastLoginAt: string | null };
     department: { name: string; code: string };
+    projectAssignments: Array<{
+      project: {
+        id: string;
+        code: string;
+        title: string;
+        status: ProjectStatus;
+      };
+    }>;
     assignments: Array<{
       faculty: { user: { name: string; email: string } };
     }>;
@@ -47,6 +60,8 @@ interface StudentDashboardData {
     totalRepos: number;
     totalCommits: number;
     totalPRs: number;
+    totalIssues: number;
+    assignedProjects: number;
     githubConnected: boolean;
   };
 }
@@ -59,6 +74,7 @@ export function StudentDashboardClient() {
     lastSyncAt: string | null;
     lastSyncError: string | null;
     historyCoverageStart: string | null;
+    summary?: { weeklyTotal: number; monthlyTotal: number };
     days: CalendarDayData[];
   } | null>(null);
   const [loginHistory, setLoginHistory] = useState<{
@@ -146,6 +162,8 @@ export function StudentDashboardClient() {
           <p className="text-sm text-slate-500">
             {data.profile.registrationNumber} · {data.profile.department.code} ·{" "}
             {data.profile.academicYear.replace("_", " ")}
+            {data.profile.section ? ` · Sec ${data.profile.section}` : ""}
+            {data.profile.batch ? ` · Batch ${data.profile.batch}` : ""}
             {mentor ? ` · Mentor: ${mentor.name}` : ""}
           </p>
         </div>
@@ -180,12 +198,18 @@ export function StudentDashboardClient() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard
           title="Authorized Repositories"
           value={data.stats.totalRepos}
           icon={FolderGit2}
           accent="blue"
+        />
+        <StatCard
+          title="Assigned Projects"
+          value={data.stats.assignedProjects}
+          icon={KanbanSquare}
+          accent="purple"
         />
         <StatCard
           title="Recorded Commits"
@@ -194,10 +218,11 @@ export function StudentDashboardClient() {
           accent="green"
         />
         <StatCard
-          title="Pull Requests"
+          title="PRs & Issues"
           value={data.stats.totalPRs}
+          subtitle={`${data.stats.totalIssues} GitHub issues`}
           icon={GitPullRequest}
-          accent="purple"
+          accent="orange"
         />
         <StatCard
           title="CAMPUSGIT App Logins"
@@ -213,6 +238,31 @@ export function StudentDashboardClient() {
       </div>
 
       {calendar && <ContributionCalendar {...calendar} />}
+
+      {data.profile.projectAssignments.length > 0 && (
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle>Assigned Academic Projects</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            {data.profile.projectAssignments.map(({ project }) => (
+              <Link
+                key={project.id}
+                href={`/projects/${project.id}`}
+                className="flex items-center justify-between rounded-lg border border-slate-200 p-3 hover:bg-slate-50"
+              >
+                <div>
+                  <span className="font-semibold text-blue-700">
+                    {project.title}
+                  </span>
+                  <div className="font-mono text-slate-400">{project.code}</div>
+                </div>
+                <Badge variant="purple">{project.status}</Badge>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold text-slate-900">

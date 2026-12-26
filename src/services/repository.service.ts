@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { SessionUser } from "@/lib/auth";
 import { ApiError } from "@/lib/api-response";
 import { canAccessStudentRecord } from "@/lib/rbac";
+import { recordAuditLog } from "@/lib/audit";
 import { enqueueSyncJob, JOB_QUEUES } from "@/jobs/queue";
 
 function buildStudentScopeWhere(actor: SessionUser): Prisma.StudentProfileWhereInput {
@@ -34,6 +35,7 @@ export async function listRepositories(
     search?: string;
     language?: string;
     visibility?: "public" | "private";
+    archived?: "active" | "archived";
     studentId?: string;
     departmentId?: string;
     sortBy?: "updated" | "stars" | "name";
@@ -77,6 +79,12 @@ export async function listRepositories(
     where.isPrivate = true;
   }
 
+  if (params.archived === "active") {
+    where.isArchived = false;
+  } else if (params.archived === "archived") {
+    where.isArchived = true;
+  }
+
   const orderBy: Prisma.RepositoryOrderByWithRelationInput =
     params.sortBy === "stars"
       ? { starsCount: "desc" }
@@ -115,7 +123,9 @@ export async function listRepositories(
             },
           },
         },
-        _count: { select: { commits: true, pullRequests: true } },
+        _count: {
+          select: { commits: true, pullRequests: true, issues: true },
+        },
       },
     }),
     prisma.repository.count({ where }),
@@ -166,6 +176,28 @@ export async function getRepositoryDetails(
       pullRequests: {
         orderBy: { createdAt: "desc" },
         take: 30,
+        include: { reviews: { orderBy: { submittedAt: "desc" } } },
+      },
+      issues: {
+        orderBy: { updatedAt: "desc" },
+        take: 30,
+        include: { milestone: { select: { title: true, number: true } } },
+      },
+      milestones: {
+        orderBy: { number: "asc" },
+      },
+      branches: {
+        orderBy: { name: "asc" },
+      },
+      collaborators: {
+        orderBy: { githubUsername: "asc" },
+      },
+      projectLinks: {
+        include: {
+          project: {
+            select: { id: true, code: true, title: true, status: true },
+          },
+        },
       },
     },
   });
@@ -247,10 +279,24 @@ export async function getStudentContributionCalendar(
       date: string;
       commits: number;
       prs: number;
+      issues: number;
+      reviews: number;
       total: number;
-      repositories: Array<{ id: string; name: string; commits: number; prs: number }>;
+      repositories: Array<{
+        id: string;
+        name: string;
+        commits: number;
+        prs: number;
+        issues: number;
+        reviews: number;
+      }>;
     }
   >();
+
+  let weeklyTotal = 0;
+  let monthlyTotal = 0;
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   for (const act of activities) {
     const dateStr = act.activityDate.toISOString().slice(0, 10);
@@ -258,18 +304,28 @@ export async function getStudentContributionCalendar(
       date: dateStr,
       commits: 0,
       prs: 0,
+      issues: 0,
+      reviews: 0,
       total: 0,
       repositories: [],
     };
+    const daySum =
+      act.commitCount + act.prCount + act.issueCount + act.reviewCount;
     entry.commits += act.commitCount;
     entry.prs += act.prCount;
-    entry.total += act.commitCount + act.prCount;
+    entry.issues += act.issueCount;
+    entry.reviews += act.reviewCount;
+    entry.total += daySum;
+    if (act.activityDate >= sevenDaysAgo) weeklyTotal += daySum;
+    if (act.activityDate >= thirtyDaysAgo) monthlyTotal += daySum;
     if (act.repository) {
       entry.repositories.push({
         id: act.repository.id,
         name: act.repository.name,
         commits: act.commitCount,
         prs: act.prCount,
+        issues: act.issueCount,
+        reviews: act.reviewCount,
       });
     }
     byDate.set(dateStr, entry);
@@ -282,8 +338,34 @@ export async function getStudentContributionCalendar(
     lastSyncAt: student.githubAccount.lastSyncAt,
     lastSyncError: student.githubAccount.lastSyncError,
     historyCoverageStart: student.githubAccount.historyCoverageStart,
+    summary: { weeklyTotal, monthlyTotal },
     days: Array.from(byDate.values()),
   };
+}
+
+export async function setRepositoryArchived(
+  actor: SessionUser,
+  repositoryId: string,
+  isArchived: boolean
+) {
+  if (actor.role === Role.PRINCIPAL || actor.role === Role.STUDENT) {
+    throw new ApiError(403, "Insufficient permissions to archive repository");
+  }
+  const repo = await getRepositoryDetails(actor, repositoryId);
+  const updated = await prisma.repository.update({
+    where: { id: repo.id },
+    data: { isArchived },
+  });
+
+  await recordAuditLog({
+    actorId: actor.id,
+    action: "REPOSITORY_ARCHIVED",
+    entityType: "Repository",
+    entityId: repo.id,
+    metadata: { isArchived, fullName: repo.fullName },
+  });
+
+  return updated;
 }
 
 export async function requestManualRepositoryScan(

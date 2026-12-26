@@ -131,8 +131,11 @@ export function SuperAdminDashboardClient() {
     employeeId: "",
     designation: "Assistant Professor",
     maxCapacity: 20,
+    githubUsername: "",
     registrationNumber: "",
     academicYear: AcademicYear.FIRST_YEAR as AcademicYear,
+    batch: "",
+    section: "",
   });
   const [actionError, setActionError] = useState<string | null>(null);
   const [bootstrapDialogOpen, setBootstrapDialogOpen] = useState(false);
@@ -426,7 +429,7 @@ export function SuperAdminDashboardClient() {
 
       {activeTab === "overview" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <StatCard
               title="Departments"
               value={stats.totalDepartments ?? 0}
@@ -435,18 +438,32 @@ export function SuperAdminDashboardClient() {
               accent="blue"
             />
             <StatCard
-              title="Total Accounts"
+              title="Institutional Accounts"
               value={stats.totalUsers ?? 0}
               subtitle={`${stats.totalFaculty ?? 0} Faculty · ${stats.totalStudents ?? 0} Students`}
               icon={Users}
               accent="purple"
             />
             <StatCard
-              title="GitHub Connected"
+              title="GitHub Adoption & Org"
               value={stats.connectedGitHub ?? 0}
-              subtitle={`${stats.totalRepositories ?? 0} repositories`}
+              subtitle={`${stats.orgMembersCount ?? 0} Org members`}
+              icon={GitBranch}
+              accent="cyan"
+            />
+            <StatCard
+              title="Repositories (30d Active)"
+              value={`${stats.totalRepositories ?? 0} (${stats.activeRepositories ?? 0})`}
+              subtitle={`${stats.publicRepositories ?? 0} public · ${stats.privateRepositories ?? 0} private`}
               icon={FolderGit2}
               accent="green"
+            />
+            <StatCard
+              title="Institutional Projects"
+              value={stats.totalProjects ?? 0}
+              subtitle={`${stats.activeProjects ?? 0} active projects`}
+              icon={ShieldCheck}
+              accent="purple"
             />
             <StatCard
               title="Failed Sync Jobs"
@@ -673,7 +690,7 @@ export function SuperAdminDashboardClient() {
                 }
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
               >
-                <option value={Role.PRINCIPAL}>Principal</option>
+                <option value={Role.PRINCIPAL}>Dean / Director (Principal)</option>
                 <option value={Role.HOD}>HOD</option>
                 <option value={Role.FACULTY}>Faculty</option>
                 <option value={Role.STUDENT}>Student</option>
@@ -753,6 +770,16 @@ export function SuperAdminDashboardClient() {
                     }
                   />
                 </div>
+                <div className="space-y-1">
+                  <Label>GitHub Username (optional)</Label>
+                  <Input
+                    placeholder="faculty-github-handle"
+                    value={newUser.githubUsername}
+                    onChange={(e) =>
+                      setNewUser({ ...newUser, githubUsername: e.target.value })
+                    }
+                  />
+                </div>
               </>
             )}
             {newUser.role === Role.STUDENT && (
@@ -787,6 +814,28 @@ export function SuperAdminDashboardClient() {
                     <option value={AcademicYear.THIRD_YEAR}>Third Year</option>
                     <option value={AcademicYear.FINAL_YEAR}>Final Year</option>
                   </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>Batch (optional)</Label>
+                    <Input
+                      placeholder="2023-2027"
+                      value={newUser.batch}
+                      onChange={(e) =>
+                        setNewUser({ ...newUser, batch: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Section (optional)</Label>
+                    <Input
+                      placeholder="A"
+                      value={newUser.section}
+                      onChange={(e) =>
+                        setNewUser({ ...newUser, section: e.target.value })
+                      }
+                    />
+                  </div>
                 </div>
               </>
             )}

@@ -217,6 +217,7 @@ export async function disconnectGitHubAccount(actor: SessionUser) {
 export async function syncGitHubAccount(githubAccountId: string) {
   const account = await prisma.gitHubAccount.findUnique({
     where: { id: githubAccountId },
+    include: { student: { select: { departmentId: true } } },
   });
 
   if (!account || !account.encryptedAccessToken) {
@@ -256,6 +257,7 @@ export async function syncGitHubAccount(githubAccountId: string) {
         },
         create: {
           githubAccountId: account.id,
+          departmentId: account.student.departmentId,
           githubRepoId: String(repo.id),
           name: repo.name,
           fullName: repo.full_name,
@@ -263,21 +265,28 @@ export async function syncGitHubAccount(githubAccountId: string) {
           htmlUrl: repo.html_url,
           language: repo.language,
           isPrivate: repo.private,
+          isArchived: Boolean(repo.archived),
           starsCount: repo.stargazers_count ?? 0,
           forksCount: repo.forks_count ?? 0,
+          sizeKb: repo.size ?? 0,
+          openIssuesCount: repo.open_issues_count ?? 0,
           defaultBranch: repo.default_branch ?? "main",
           pushedAt: repo.pushed_at ? new Date(repo.pushed_at) : null,
           lastSyncAt: new Date(),
         },
         update: {
+          departmentId: account.student.departmentId,
           name: repo.name,
           fullName: repo.full_name,
           description: repo.description,
           htmlUrl: repo.html_url,
           language: repo.language,
           isPrivate: repo.private,
+          isArchived: Boolean(repo.archived),
           starsCount: repo.stargazers_count ?? 0,
           forksCount: repo.forks_count ?? 0,
+          sizeKb: repo.size ?? 0,
+          openIssuesCount: repo.open_issues_count ?? 0,
           defaultBranch: repo.default_branch ?? "main",
           pushedAt: repo.pushed_at ? new Date(repo.pushed_at) : null,
           lastSyncAt: new Date(),
@@ -339,7 +348,24 @@ async function syncRepositoryActivity(
   owner: string,
   repoName: string
 ) {
-  const dailyMap = new Map<string, { commits: number; prs: number }>();
+  const dailyMap = new Map<
+    string,
+    { commits: number; prs: number; issues: number; reviews: number }
+  >();
+  const bumpDay = (
+    dateInput: string | Date,
+    key: "commits" | "prs" | "issues" | "reviews"
+  ) => {
+    const dayKey = new Date(dateInput).toISOString().slice(0, 10);
+    const curr = dailyMap.get(dayKey) ?? {
+      commits: 0,
+      prs: 0,
+      issues: 0,
+      reviews: 0,
+    };
+    curr[key] += 1;
+    dailyMap.set(dayKey, curr);
+  };
 
   try {
     const { data: commits } = await octokit.rest.repos.listCommits({
@@ -365,11 +391,7 @@ async function syncRepositoryActivity(
         },
         update: {},
       });
-
-      const dayKey = committedAt.toISOString().slice(0, 10);
-      const curr = dailyMap.get(dayKey) ?? { commits: 0, prs: 0 };
-      curr.commits += 1;
-      dailyMap.set(dayKey, curr);
+      bumpDay(committedAt, "commits");
     }
 
     if (commits[0]) {
@@ -403,7 +425,7 @@ async function syncRepositoryActivity(
           ? PullRequestState.OPEN
           : PullRequestState.CLOSED;
 
-      await prisma.pullRequest.upsert({
+      const savedPr = await prisma.pullRequest.upsert({
         where: {
           repositoryId_prNumber: { repositoryId, prNumber: pr.number },
         },
@@ -413,6 +435,7 @@ async function syncRepositoryActivity(
           prNumber: pr.number,
           title: pr.title,
           state,
+          authorUsername: pr.user?.login ?? null,
           htmlUrl: pr.html_url,
           createdAt: new Date(pr.created_at),
           updatedAt: new Date(pr.updated_at),
@@ -422,19 +445,230 @@ async function syncRepositoryActivity(
         update: {
           title: pr.title,
           state,
+          authorUsername: pr.user?.login ?? null,
           updatedAt: new Date(pr.updated_at),
           mergedAt: pr.merged_at ? new Date(pr.merged_at) : null,
           closedAt: pr.closed_at ? new Date(pr.closed_at) : null,
         },
       });
 
-      const dayKey = new Date(pr.created_at).toISOString().slice(0, 10);
-      const curr = dailyMap.get(dayKey) ?? { commits: 0, prs: 0 };
-      curr.prs += 1;
-      dailyMap.set(dayKey, curr);
+      bumpDay(pr.created_at, "prs");
+
+      try {
+        const { data: reviews } = await octokit.rest.pulls.listReviews({
+          owner,
+          repo: repoName,
+          pull_number: pr.number,
+          per_page: 20,
+        });
+        for (const rev of reviews) {
+          if (!rev.submitted_at) continue;
+          await prisma.pullRequestReview.upsert({
+            where: {
+              pullRequestId_githubReviewId: {
+                pullRequestId: savedPr.id,
+                githubReviewId: String(rev.id),
+              },
+            },
+            create: {
+              pullRequestId: savedPr.id,
+              githubReviewId: String(rev.id),
+              reviewerUsername: rev.user?.login ?? "unknown",
+              state: rev.state,
+              body: rev.body?.slice(0, 500) ?? null,
+              submittedAt: new Date(rev.submitted_at),
+            },
+            update: { state: rev.state },
+          });
+          bumpDay(rev.submitted_at, "reviews");
+        }
+      } catch {
+        // Ignore review fetch failures
+      }
     }
   } catch {
     // Ignore PR fetch error on empty repos
+  }
+
+  // Milestones & Issues
+  const milestoneMap = new Map<number, string>();
+  try {
+    const { data: milestones } = await octokit.rest.issues.listMilestones({
+      owner,
+      repo: repoName,
+      state: "all",
+      per_page: 30,
+    });
+    for (const ms of milestones) {
+      const savedMs = await prisma.gitHubMilestone.upsert({
+        where: { repositoryId_number: { repositoryId, number: ms.number } },
+        create: {
+          repositoryId,
+          githubMilestoneId: String(ms.id),
+          number: ms.number,
+          title: ms.title,
+          description: ms.description ?? null,
+          state: ms.state,
+          openIssues: ms.open_issues,
+          closedIssues: ms.closed_issues,
+          dueOn: ms.due_on ? new Date(ms.due_on) : null,
+          htmlUrl: ms.html_url ?? null,
+        },
+        update: {
+          title: ms.title,
+          state: ms.state,
+          openIssues: ms.open_issues,
+          closedIssues: ms.closed_issues,
+          dueOn: ms.due_on ? new Date(ms.due_on) : null,
+        },
+      });
+      milestoneMap.set(ms.number, savedMs.id);
+    }
+  } catch {
+    // Ignore milestone fetch error
+  }
+
+  try {
+    const { data: issues } = await octokit.rest.issues.listForRepo({
+      owner,
+      repo: repoName,
+      state: "all",
+      per_page: 40,
+    });
+    for (const issue of issues) {
+      if (issue.pull_request) continue; // Avoid counting PRs as Issues
+      await prisma.gitHubIssue.upsert({
+        where: {
+          repositoryId_issueNumber: { repositoryId, issueNumber: issue.number },
+        },
+        create: {
+          repositoryId,
+          milestoneId: issue.milestone
+            ? (milestoneMap.get(issue.milestone.number) ?? null)
+            : null,
+          githubIssueId: String(issue.id),
+          issueNumber: issue.number,
+          title: issue.title,
+          state: issue.state,
+          authorUsername: issue.user?.login ?? null,
+          assigneesJson: (issue.assignees ?? []).map((a) => a.login),
+          labelsJson: (issue.labels ?? []).map((l) =>
+            typeof l === "string" ? l : l.name ?? ""
+          ),
+          htmlUrl: issue.html_url,
+          createdAt: new Date(issue.created_at),
+          updatedAt: new Date(issue.updated_at),
+          closedAt: issue.closed_at ? new Date(issue.closed_at) : null,
+        },
+        update: {
+          title: issue.title,
+          state: issue.state,
+          milestoneId: issue.milestone
+            ? (milestoneMap.get(issue.milestone.number) ?? null)
+            : null,
+          updatedAt: new Date(issue.updated_at),
+          closedAt: issue.closed_at ? new Date(issue.closed_at) : null,
+        },
+      });
+      bumpDay(issue.created_at, "issues");
+    }
+  } catch {
+    // Ignore issue fetch error
+  }
+
+  // Branches, Collaborators, Languages, README, Releases, Workflow status
+  try {
+    const [branchesRes, langsRes, releasesRes, runsRes, collabRes] =
+      await Promise.allSettled([
+        octokit.rest.repos.listBranches({ owner, repo: repoName, per_page: 30 }),
+        octokit.rest.repos.listLanguages({ owner, repo: repoName }),
+        octokit.rest.repos.listReleases({ owner, repo: repoName, per_page: 10 }),
+        octokit.rest.actions.listWorkflowRunsForRepo({
+          owner,
+          repo: repoName,
+          per_page: 1,
+        }),
+        octokit.rest.repos.listCollaborators({
+          owner,
+          repo: repoName,
+          per_page: 30,
+        }),
+      ]);
+
+    let branchesCount = 0;
+    if (branchesRes.status === "fulfilled") {
+      branchesCount = branchesRes.value.data.length;
+      for (const br of branchesRes.value.data) {
+        await prisma.branch.upsert({
+          where: { repositoryId_name: { repositoryId, name: br.name } },
+          create: {
+            repositoryId,
+            name: br.name,
+            isProtected: Boolean(br.protected),
+            lastCommitSha: br.commit.sha,
+          },
+          update: {
+            isProtected: Boolean(br.protected),
+            lastCommitSha: br.commit.sha,
+          },
+        });
+      }
+    }
+
+    if (collabRes.status === "fulfilled") {
+      for (const col of collabRes.value.data) {
+        await prisma.repositoryCollaborator.upsert({
+          where: {
+            repositoryId_githubUsername: {
+              repositoryId,
+              githubUsername: col.login,
+            },
+          },
+          create: {
+            repositoryId,
+            githubUsername: col.login,
+            permission: col.role_name ?? "pull",
+          },
+          update: {
+            permission: col.role_name ?? "pull",
+            syncedAt: new Date(),
+          },
+        });
+      }
+    }
+
+    let hasReadme = false;
+    try {
+      await octokit.rest.repos.getReadme({ owner, repo: repoName });
+      hasReadme = true;
+    } catch {
+      hasReadme = false;
+    }
+
+    const languagesJson =
+      langsRes.status === "fulfilled" ? langsRes.value.data : undefined;
+    const releasesCount =
+      releasesRes.status === "fulfilled" ? releasesRes.value.data.length : 0;
+    const lastWorkflowStatus =
+      runsRes.status === "fulfilled" &&
+      runsRes.value.data.workflow_runs.length > 0
+        ? runsRes.value.data.workflow_runs[0].conclusion ||
+          runsRes.value.data.workflow_runs[0].status ||
+          null
+        : null;
+
+    await prisma.repository.update({
+      where: { id: repositoryId },
+      data: {
+        branchesCount,
+        hasReadme,
+        releasesCount,
+        ...(languagesJson ? { languagesJson } : {}),
+        ...(lastWorkflowStatus ? { lastWorkflowStatus } : {}),
+      },
+    });
+  } catch {
+    // Non-fatal metadata fetch errors
   }
 
   for (const [dayKey, counts] of dailyMap.entries()) {
@@ -453,10 +687,14 @@ async function syncRepositoryActivity(
         activityDate,
         commitCount: counts.commits,
         prCount: counts.prs,
+        issueCount: counts.issues,
+        reviewCount: counts.reviews,
       },
       update: {
         commitCount: counts.commits,
         prCount: counts.prs,
+        issueCount: counts.issues,
+        reviewCount: counts.reviews,
       },
     });
   }

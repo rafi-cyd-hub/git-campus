@@ -12,10 +12,20 @@ export type Permission =
   | "assignments:read_assigned"
   | "assignments:write_all"
   | "assignments:write_department"
+  | "organization:read"
+  | "organization:write"
+  | "projects:read_all"
+  | "projects:read_department"
+  | "projects:read_assigned"
+  | "projects:read_own"
+  | "projects:write_all"
+  | "projects:write_department"
+  | "projects:write_assigned"
   | "repositories:read_all"
   | "repositories:read_department"
   | "repositories:read_assigned"
   | "repositories:read_own"
+  | "repositories:write"
   | "repositories:scan"
   | "github:connect_own"
   | "reports:college"
@@ -34,7 +44,12 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "users:write_all",
     "assignments:read_all",
     "assignments:write_all",
+    "organization:read",
+    "organization:write",
+    "projects:read_all",
+    "projects:write_all",
     "repositories:read_all",
+    "repositories:write",
     "repositories:scan",
     "reports:college",
     "reports:department",
@@ -48,6 +63,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "departments:read",
     "users:read_all",
     "assignments:read_all",
+    "organization:read",
+    "projects:read_all",
     "repositories:read_all",
     "reports:college",
     "reports:department",
@@ -60,7 +77,11 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "users:write_department",
     "assignments:read_department",
     "assignments:write_department",
+    "organization:read",
+    "projects:read_department",
+    "projects:write_department",
     "repositories:read_department",
+    "repositories:write",
     "repositories:scan",
     "reports:department",
     "reports:faculty",
@@ -68,12 +89,16 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   FACULTY: [
     "assignments:read_assigned",
+    "projects:read_assigned",
+    "projects:write_assigned",
     "repositories:read_assigned",
+    "repositories:write",
     "repositories:scan",
     "reports:faculty",
     "reports:student",
   ],
   STUDENT: [
+    "projects:read_own",
     "repositories:read_own",
     "repositories:scan",
     "github:connect_own",
@@ -132,6 +157,29 @@ export function canAccessStudentRecord(
   return false;
 }
 
+export function canAccessProjectRecord(
+  actor: AuthActor,
+  project: {
+    departmentId: string;
+    facultyUserIds?: string[];
+    studentUserIds?: string[];
+  }
+): boolean {
+  if (actor.role === Role.SUPER_ADMIN || actor.role === Role.PRINCIPAL) {
+    return true;
+  }
+  if (actor.role === Role.HOD) {
+    return actor.departmentId === project.departmentId;
+  }
+  if (actor.role === Role.FACULTY) {
+    return Boolean(project.facultyUserIds?.includes(actor.id));
+  }
+  if (actor.role === Role.STUDENT) {
+    return Boolean(project.studentUserIds?.includes(actor.id));
+  }
+  return false;
+}
+
 export function canHodManageTargetRole(targetRole: Role): boolean {
   return targetRole === Role.FACULTY || targetRole === Role.STUDENT;
 }
@@ -152,8 +200,8 @@ export function getDashboardPathForRole(role: Role): string {
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
-  SUPER_ADMIN: "Super Admin",
-  PRINCIPAL: "Principal",
+  SUPER_ADMIN: "Institutional Administrator",
+  PRINCIPAL: "Dean / Director",
   HOD: "Head of Department",
   FACULTY: "Faculty",
   STUDENT: "Student",

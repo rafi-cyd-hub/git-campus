@@ -1,5 +1,7 @@
 import ExcelJS from "exceljs";
-import { Role } from "@prisma/client";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import { AcademicYear, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SessionUser } from "@/lib/auth";
 import { ApiError } from "@/lib/api-response";
@@ -10,19 +12,38 @@ export type ReportType =
   | "faculty-students"
   | "student-github"
   | "repositories"
+  | "projects"
   | "commits-prs"
   | "technology-stack"
   | "login-history";
 
+export interface ReportFilters {
+  departmentId?: string;
+  academicYear?: AcademicYear;
+  facultyId?: string;
+  studentId?: string;
+  repositoryId?: string;
+  projectId?: string;
+  from?: string;
+  to?: string;
+}
+
 const COLLEGE_TITLE =
-  "Rajeev Gandhi Memorial College of Engineering and Technology (RGMCET)";
+  "RAJEEV GANDHI MEMORIAL COLLEGE OF ENGINEERING & TECHNOLOGY (AUTONOMOUS)";
 
 export async function generateReportData(
   actor: SessionUser,
   type: ReportType,
-  filters: { departmentId?: string } = {}
+  filters: ReportFilters = {}
 ) {
   const generatedAt = new Date().toISOString();
+  const dateFilter =
+    filters.from || filters.to
+      ? {
+          ...(filters.from ? { gte: new Date(filters.from) } : {}),
+          ...(filters.to ? { lte: new Date(filters.to) } : {}),
+        }
+      : undefined;
 
   if (type === "college-overview") {
     if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.PRINCIPAL) {
@@ -87,10 +108,25 @@ export async function generateReportData(
 
     const whereClause =
       actor.role === Role.FACULTY
-        ? { assignments: { some: { isActive: true, faculty: { userId: actor.id } } } }
-        : deptId
-          ? { departmentId: deptId }
-          : {};
+        ? {
+            assignments: {
+              some: { isActive: true, faculty: { userId: actor.id } },
+            },
+            ...(filters.academicYear ? { academicYear: filters.academicYear } : {}),
+            ...(filters.studentId ? { id: filters.studentId } : {}),
+          }
+        : {
+            ...(deptId ? { departmentId: deptId } : {}),
+            ...(filters.academicYear ? { academicYear: filters.academicYear } : {}),
+            ...(filters.studentId ? { id: filters.studentId } : {}),
+            ...(filters.facultyId
+              ? {
+                  assignments: {
+                    some: { isActive: true, facultyId: filters.facultyId },
+                  },
+                }
+              : {}),
+          };
 
     const students = await prisma.studentProfile.findMany({
       where: whereClause,
@@ -269,14 +305,98 @@ export async function generateReportData(
     };
   }
 
+  if (type === "projects") {
+    const projects = await prisma.project.findMany({
+      where: {
+        ...(actor.role === Role.STUDENT
+          ? { studentAssignments: { some: { student: { userId: actor.id } } } }
+          : actor.role === Role.FACULTY
+            ? { facultyAssignments: { some: { faculty: { userId: actor.id } } } }
+            : actor.role === Role.HOD
+              ? { departmentId: actor.departmentId ?? "" }
+              : filters.departmentId
+                ? { departmentId: filters.departmentId }
+                : {}),
+        ...(filters.academicYear ? { academicYear: filters.academicYear } : {}),
+        ...(filters.projectId ? { id: filters.projectId } : {}),
+      },
+      include: {
+        department: { select: { code: true } },
+        _count: {
+          select: {
+            facultyAssignments: true,
+            studentAssignments: true,
+            repositories: true,
+          },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 500,
+    });
+
+    return {
+      title: "Institutional Projects Report",
+      generatedAt,
+      columns: [
+        "Code",
+        "Title",
+        "Department",
+        "Status",
+        "Academic Year",
+        "Faculty Guides",
+        "Team Members",
+        "Repositories",
+      ],
+      rows: projects.map((p) => [
+        p.code,
+        p.title,
+        p.department.code,
+        p.status,
+        p.academicYear ?? "N/A",
+        p._count.facultyAssignments,
+        p._count.studentAssignments,
+        p._count.repositories,
+      ]),
+    };
+  }
+
   // commits-prs
   const commits = await prisma.commit.findMany({
-    where:
-      actor.role === Role.STUDENT
+    where: {
+      ...(actor.role === Role.STUDENT
         ? { repository: { githubAccount: { student: { userId: actor.id } } } }
-        : actor.role === Role.HOD
-          ? { repository: { githubAccount: { student: { departmentId: actor.departmentId ?? "" } } } }
-          : {},
+        : actor.role === Role.FACULTY
+          ? {
+              repository: {
+                githubAccount: {
+                  student: {
+                    assignments: {
+                      some: { isActive: true, faculty: { userId: actor.id } },
+                    },
+                  },
+                },
+              },
+            }
+          : actor.role === Role.HOD
+            ? {
+                repository: {
+                  githubAccount: {
+                    student: { departmentId: actor.departmentId ?? "" },
+                  },
+                },
+              }
+            : filters.departmentId
+              ? {
+                  repository: {
+                    githubAccount: {
+                      student: { departmentId: filters.departmentId },
+                    },
+                  },
+                }
+              : {}),
+      ...(filters.repositoryId ? { repositoryId: filters.repositoryId } : {}),
+      ...(dateFilter ? { committedAt: dateFilter } : {}),
+    },
     orderBy: { committedAt: "desc" },
     take: 500,
     include: { repository: { select: { fullName: true } } },
@@ -345,4 +465,30 @@ export function exportReportToCsv(report: {
     ...report.rows.map((row) => row.map(escape).join(",")),
   ];
   return lines.join("\n");
+}
+
+export function exportReportToPdf(report: {
+  title: string;
+  generatedAt: string;
+  columns: string[];
+  rows: (string | number)[][];
+}): Buffer {
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  doc.setFontSize(12);
+  doc.text(COLLEGE_TITLE, 40, 36);
+  doc.setFontSize(10);
+  doc.text(`CAMPUSGIT - ${report.title}`, 40, 54);
+  doc.setFontSize(8);
+  doc.text(`Generated At: ${report.generatedAt}`, 40, 68);
+
+  autoTable(doc, {
+    startY: 82,
+    head: [report.columns],
+    body: report.rows.map((r) => r.map((cell) => String(cell ?? ""))),
+    styles: { fontSize: 8, cellPadding: 4 },
+    headStyles: { fillColor: [37, 99, 235] },
+  });
+
+  const arrayBuffer = doc.output("arraybuffer");
+  return Buffer.from(arrayBuffer);
 }

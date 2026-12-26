@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  CircleDot,
+  ExternalLink,
+  GitBranch,
+  Milestone,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 import { TechCategory } from "@prisma/client";
 import { TechnologyTag } from "@/components/shared/TechnologyTag";
 import { ActivityTimeline, TimelineItem } from "@/components/shared/ActivityTimeline";
@@ -21,6 +30,11 @@ interface RepoDetail {
   htmlUrl: string;
   language: string | null;
   isPrivate: boolean;
+  isArchived: boolean;
+  hasReadme: boolean;
+  branchesCount: number;
+  releasesCount: number;
+  lastWorkflowStatus: string | null;
   starsCount: number;
   forksCount: number;
   technologies: Array<{
@@ -50,6 +64,28 @@ interface RepoDetail {
     state: string;
     createdAt: string;
     htmlUrl: string;
+    reviews?: Array<{ id: string; reviewerUsername: string; state: string }>;
+  }>;
+  issues?: Array<{
+    id: string;
+    issueNumber: number;
+    title: string;
+    state: string;
+    htmlUrl: string;
+    milestone?: { title: string; number: number } | null;
+  }>;
+  milestones?: Array<{
+    id: string;
+    number: number;
+    title: string;
+    state: string;
+    openIssues: number;
+    closedIssues: number;
+  }>;
+  branches?: Array<{ id: string; name: string; isProtected: boolean }>;
+  collaborators?: Array<{ id: string; githubUsername: string; permission: string }>;
+  projectLinks?: Array<{
+    project: { id: string; code: string; title: string; status: string };
   }>;
 }
 
@@ -95,6 +131,21 @@ export default function RepositoryDetailPage() {
     }
   }
 
+  async function handleToggleArchive() {
+    if (!repo) return;
+    const res = await fetch(`/api/repositories/${repo.id}/archive`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isArchived: !repo.isArchived }),
+    });
+    const json = await res.json();
+    if (json.success) {
+      loadRepo();
+    } else {
+      setScanMsg(json.error || "Unable to update archive status");
+    }
+  }
+
   if (loading) return <LoadingSkeleton rows={6} />;
   if (error || !repo) return <ErrorState message={error || "Not found"} onRetry={loadRepo} />;
 
@@ -114,7 +165,7 @@ export default function RepositoryDetailPage() {
       repoName: repo.name,
       timestamp: p.createdAt,
       url: p.htmlUrl,
-      meta: p.state,
+      meta: `${p.state}${p.reviews?.length ? ` · ${p.reviews.length} review(s)` : ""}`,
     })),
   ].sort(
     (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
@@ -130,14 +181,25 @@ export default function RepositoryDetailPage() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Repositories
           </Link>
-          <h1 className="text-2xl font-bold text-slate-900">{repo.fullName}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">{repo.fullName}</h1>
+            {repo.isArchived && <Badge variant="orange">Archived</Badge>}
+            {repo.hasReadme && <Badge variant="green">README Present</Badge>}
+            {repo.lastWorkflowStatus && (
+              <Badge variant="cyan">CI: {repo.lastWorkflowStatus}</Badge>
+            )}
+          </div>
           <p className="text-sm text-slate-600">
             {repo.description || "No description provided."}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleRescan}>
             <RefreshCw className="h-4 w-4" /> Rescan Tech Stack
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleToggleArchive}>
+            <Archive className="h-4 w-4" />{" "}
+            {repo.isArchived ? "Unarchive" : "Archive"}
           </Button>
           <Button size="sm" asChild>
             <a href={repo.htmlUrl} target="_blank" rel="noopener noreferrer">
@@ -153,9 +215,52 @@ export default function RepositoryDetailPage() {
         </div>
       )}
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <GitBranch className="h-4 w-4 text-blue-600" />
+              Branches ({repo.branches?.length ?? repo.branchesCount})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-1.5 text-xs">
+            {(repo.branches?.length ?? 0) === 0 ? (
+              <p className="text-slate-500">No branch metadata synced yet.</p>
+            ) : (
+              repo.branches!.map((b) => (
+                <Badge key={b.id} variant={b.isProtected ? "green" : "secondary"}>
+                  {b.name}
+                  {b.isProtected ? " (protected)" : ""}
+                </Badge>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Users className="h-4 w-4 text-purple-600" />
+              Collaborators ({repo.collaborators?.length ?? 0})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-1.5 text-xs">
+            {(repo.collaborators?.length ?? 0) === 0 ? (
+              <p className="text-slate-500">No collaborators synced yet.</p>
+            ) : (
+              repo.collaborators!.map((c) => (
+                <Badge key={c.id} variant="purple">
+                  @{c.githubUsername} ({c.permission})
+                </Badge>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle>Detected Technologies & Dependency Evidence</CardTitle>
+          <CardTitle>Detected Technologies &amp; Dependency Evidence</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {repo.technologies.length === 0 ? (
@@ -181,9 +286,72 @@ export default function RepositoryDetailPage() {
         </CardContent>
       </Card>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <CircleDot className="h-4 w-4 text-emerald-600" />
+              GitHub Issues ({repo.issues?.length ?? 0})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {(repo.issues?.length ?? 0) === 0 ? (
+              <p className="text-slate-500">No issues synced.</p>
+            ) : (
+              repo.issues!.slice(0, 12).map((iss) => (
+                <div
+                  key={iss.id}
+                  className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"
+                >
+                  <a
+                    href={iss.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 hover:underline truncate"
+                  >
+                    #{iss.issueNumber} {iss.title}
+                  </a>
+                  <Badge variant={iss.state === "open" ? "green" : "secondary"}>
+                    {iss.state}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Milestone className="h-4 w-4 text-orange-600" />
+              GitHub Milestones ({repo.milestones?.length ?? 0})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {(repo.milestones?.length ?? 0) === 0 ? (
+              <p className="text-slate-500">No milestones synced.</p>
+            ) : (
+              repo.milestones!.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between border-b border-slate-100 pb-1.5"
+                >
+                  <span className="font-medium text-slate-800">
+                    #{m.number} {m.title}
+                  </span>
+                  <span className="text-slate-500">
+                    {m.closedIssues} closed / {m.openIssues} open
+                  </span>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle>Commits & Pull Requests</CardTitle>
+          <CardTitle>Commits &amp; Pull Requests</CardTitle>
         </CardHeader>
         <CardContent>
           <ActivityTimeline items={timeline} />

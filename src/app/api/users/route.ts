@@ -14,8 +14,11 @@ const createUserSchema = z.object({
   employeeId: z.string().optional(),
   designation: z.string().optional(),
   maxCapacity: z.number().int().min(1).max(200).optional(),
+  githubUsername: z.string().max(100).optional(),
   registrationNumber: z.string().optional(),
   academicYear: z.nativeEnum(AcademicYear).optional(),
+  batch: z.string().max(32).optional(),
+  section: z.string().max(16).optional(),
 });
 
 export async function GET(req: NextRequest) {

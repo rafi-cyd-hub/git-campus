@@ -80,6 +80,19 @@ enum WebhookProcessingStatus {
   IGNORED
 }
 
+enum ProjectStatus {
+  PROPOSED
+  APPROVED
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum OrgMemberRole {
+  OWNER
+  MEMBER
+}
+
 model User {
   id                 String        @id @default(cuid())
   name               String
@@ -104,6 +117,8 @@ model User {
   passwordResetTokens PasswordResetToken[]
   assignmentsCreated  FacultyStudentAssignment[] @relation("AssignmentCreator")
   promotionsPerformed AcademicHistory[]          @relation("PromotionActor")
+  projectsCreated     Project[]                  @relation("ProjectCreator")
+  orgMemberships      GitHubOrgMember[]
 
   @@index([role])
   @@index([departmentId])
@@ -143,35 +158,42 @@ model PasswordResetToken {
 }
 
 model Department {
-  id        String        @id @default(cuid())
-  name      String        @unique
-  code      String        @unique
-  status    AccountStatus @default(ACTIVE)
-  hodId     String?       @unique
-  hod       User?         @relation("DepartmentHod", fields: [hodId], references: [id], onDelete: SetNull)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id             String        @id @default(cuid())
+  name           String        @unique
+  code           String        @unique
+  githubTeamSlug String?
+  status         AccountStatus @default(ACTIVE)
+  hodId          String?       @unique
+  hod            User?         @relation("DepartmentHod", fields: [hodId], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
-  users    User[]           @relation("DepartmentUsers")
-  faculty  FacultyProfile[]
-  students StudentProfile[]
+  users        User[]           @relation("DepartmentUsers")
+  faculty      FacultyProfile[]
+  students     StudentProfile[]
+  projects     Project[]
+  repositories Repository[]
+  githubTeams  GitHubTeam[]
 
   @@index([status])
 }
 
 model FacultyProfile {
-  id           String     @id @default(cuid())
-  userId       String     @unique
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  employeeId   String     @unique
-  designation  String
-  maxCapacity  Int        @default(20)
-  departmentId String
-  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id               String     @id @default(cuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeId       String     @unique
+  designation      String
+  maxCapacity      Int        @default(20)
+  githubUsername   String?
+  githubProfileUrl String?
+  departmentId     String
+  department       Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
-  assignments FacultyStudentAssignment[]
+  assignments        FacultyStudentAssignment[]
+  projectAssignments ProjectFaculty[]
 
   @@index([departmentId])
 }
@@ -182,17 +204,21 @@ model StudentProfile {
   user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   registrationNumber String       @unique
   academicYear       AcademicYear
+  batch              String?
+  section            String?
   departmentId       String
   department         Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
-  assignments     FacultyStudentAssignment[]
-  githubAccount   GitHubAccount?
-  academicHistory AcademicHistory[]
+  assignments        FacultyStudentAssignment[]
+  githubAccount      GitHubAccount?
+  academicHistory    AcademicHistory[]
+  projectAssignments ProjectStudent[]
 
   @@index([departmentId])
   @@index([academicYear])
+  @@index([batch, section])
 }
 
 model AcademicHistory {
@@ -227,6 +253,75 @@ model FacultyStudentAssignment {
   @@index([studentId, isActive])
 }
 
+model GitHubOrganization {
+  id                String    @id @default(cuid())
+  login             String    @unique
+  name              String?
+  htmlUrl           String?
+  installationId    String?
+  encryptedOrgToken String?
+  publicReposCount  Int       @default(0)
+  privateReposCount Int       @default(0)
+  membersCount      Int       @default(0)
+  lastSyncAt        DateTime?
+  lastSyncError     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  members      GitHubOrgMember[]
+  teams        GitHubTeam[]
+  repositories Repository[]
+}
+
+model GitHubOrgMember {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   GitHubOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  githubUserId   String?
+  githubUsername String
+  avatarUrl      String?
+  profileUrl     String?
+  role           OrgMemberRole      @default(MEMBER)
+  isVerified     Boolean            @default(false)
+  userId         String?
+  user           User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  syncedAt       DateTime           @default(now())
+
+  @@unique([organizationId, githubUsername])
+  @@index([userId])
+}
+
+model GitHubTeam {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   GitHubOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  departmentId   String?
+  department     Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  githubTeamId   String?
+  name           String
+  slug           String
+  description    String?
+  privacy        String             @default("closed")
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  members GitHubTeamMember[]
+
+  @@unique([organizationId, slug])
+  @@index([departmentId])
+}
+
+model GitHubTeamMember {
+  id             String     @id @default(cuid())
+  teamId         String
+  team           GitHubTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  githubUsername String
+  role           String     @default("member")
+  addedAt        DateTime   @default(now())
+
+  @@unique([teamId, githubUsername])
+}
+
 model GitHubAccount {
   id                    String                 @id @default(cuid())
   studentId             String                 @unique
@@ -255,37 +350,81 @@ model GitHubAccount {
 }
 
 model Repository {
-  id                String        @id @default(cuid())
-  githubAccountId   String
-  githubAccount     GitHubAccount @relation(fields: [githubAccountId], references: [id], onDelete: Cascade)
-  githubRepoId      String
-  name              String
-  fullName          String
-  description       String?
-  htmlUrl           String
-  language          String?
-  isPrivate         Boolean       @default(false)
-  starsCount        Int           @default(0)
-  forksCount        Int           @default(0)
-  defaultBranch     String        @default("main")
-  pushedAt          DateTime?
-  lastCommitSha     String?
-  lastCommitMessage String?
-  lastCommitAt      DateTime?
-  lastSyncAt        DateTime?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  id                  String              @id @default(cuid())
+  githubAccountId     String
+  githubAccount       GitHubAccount       @relation(fields: [githubAccountId], references: [id], onDelete: Cascade)
+  organizationId      String?
+  organization        GitHubOrganization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  departmentId        String?
+  department          Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  githubRepoId        String
+  name                String
+  fullName            String
+  description         String?
+  htmlUrl             String
+  language            String?
+  isPrivate           Boolean             @default(false)
+  isArchived          Boolean             @default(false)
+  starsCount          Int                 @default(0)
+  forksCount          Int                 @default(0)
+  sizeKb              Int                 @default(0)
+  openIssuesCount     Int                 @default(0)
+  branchesCount       Int                 @default(0)
+  releasesCount       Int                 @default(0)
+  hasReadme           Boolean             @default(false)
+  languagesJson       Json?
+  lastWorkflowStatus  String?
+  securityAlertsCount Int                 @default(0)
+  defaultBranch       String              @default("main")
+  pushedAt            DateTime?
+  lastCommitSha       String?
+  lastCommitMessage   String?
+  lastCommitAt        DateTime?
+  lastSyncAt          DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
-  commits      Commit[]
-  pullRequests PullRequest[]
-  activities   GitHubActivity[]
-  technologies RepositoryTechnology[]
-  scans        RepositoryScan[]
+  commits       Commit[]
+  pullRequests  PullRequest[]
+  activities    GitHubActivity[]
+  technologies  RepositoryTechnology[]
+  scans         RepositoryScan[]
+  collaborators RepositoryCollaborator[]
+  branches      Branch[]
+  issues        GitHubIssue[]
+  milestones    GitHubMilestone[]
+  projectLinks  ProjectRepository[]
 
   @@unique([githubAccountId, githubRepoId])
   @@index([fullName])
   @@index([language])
   @@index([isPrivate])
+  @@index([isArchived])
+  @@index([departmentId])
+  @@index([organizationId])
+}
+
+model RepositoryCollaborator {
+  id             String     @id @default(cuid())
+  repositoryId   String
+  repository     Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  githubUsername String
+  permission     String     @default("pull")
+  syncedAt       DateTime   @default(now())
+
+  @@unique([repositoryId, githubUsername])
+}
+
+model Branch {
+  id            String     @id @default(cuid())
+  repositoryId  String
+  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  name          String
+  isProtected   Boolean    @default(false)
+  lastCommitSha String?
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([repositoryId, name])
 }
 
 model Commit {
@@ -305,20 +444,81 @@ model Commit {
 }
 
 model PullRequest {
-  id           String           @id @default(cuid())
-  repositoryId String
-  repository   Repository       @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  githubPrId   String
-  prNumber     Int
-  title        String
-  state        PullRequestState
-  htmlUrl      String
-  createdAt    DateTime
-  updatedAt    DateTime
-  mergedAt     DateTime?
-  closedAt     DateTime?
+  id             String           @id @default(cuid())
+  repositoryId   String
+  repository     Repository       @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  githubPrId     String
+  prNumber       Int
+  title          String
+  state          PullRequestState
+  authorUsername String?
+  htmlUrl        String
+  createdAt      DateTime
+  updatedAt      DateTime
+  mergedAt       DateTime?
+  closedAt       DateTime?
+
+  reviews PullRequestReview[]
 
   @@unique([repositoryId, prNumber])
+  @@index([state])
+  @@index([createdAt])
+}
+
+model PullRequestReview {
+  id               String      @id @default(cuid())
+  pullRequestId    String
+  pullRequest      PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  githubReviewId   String
+  reviewerUsername String
+  state            String
+  body             String?
+  submittedAt      DateTime
+
+  @@unique([pullRequestId, githubReviewId])
+  @@index([reviewerUsername])
+}
+
+model GitHubMilestone {
+  id                String     @id @default(cuid())
+  repositoryId      String
+  repository        Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  githubMilestoneId String
+  number            Int
+  title             String
+  description       String?
+  state             String     @default("open")
+  openIssues        Int        @default(0)
+  closedIssues      Int        @default(0)
+  dueOn             DateTime?
+  htmlUrl           String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  issues GitHubIssue[]
+
+  @@unique([repositoryId, number])
+}
+
+model GitHubIssue {
+  id             String           @id @default(cuid())
+  repositoryId   String
+  repository     Repository       @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  milestoneId    String?
+  milestone      GitHubMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  githubIssueId  String
+  issueNumber    Int
+  title          String
+  state          String           @default("open")
+  authorUsername String?
+  assigneesJson  Json?
+  labelsJson     Json?
+  htmlUrl        String
+  createdAt      DateTime
+  updatedAt      DateTime
+  closedAt       DateTime?
+
+  @@unique([repositoryId, issueNumber])
   @@index([state])
   @@index([createdAt])
 }
@@ -332,11 +532,79 @@ model GitHubActivity {
   activityDate    DateTime      @db.Date
   commitCount     Int           @default(0)
   prCount         Int           @default(0)
+  issueCount      Int           @default(0)
+  reviewCount     Int           @default(0)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
   @@unique([githubAccountId, repositoryId, activityDate])
   @@index([githubAccountId, activityDate])
+}
+
+model Project {
+  id               String        @id @default(cuid())
+  title            String
+  code             String        @unique
+  description      String?
+  status           ProjectStatus @default(PROPOSED)
+  departmentId     String
+  department       Department    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  academicYear     AcademicYear?
+  batch            String?
+  section          String?
+  readmeSummary    String?
+  techStackSummary String?
+  startDate        DateTime?
+  completedDate    DateTime?
+  createdById      String
+  createdBy        User          @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  facultyAssignments ProjectFaculty[]
+  studentAssignments ProjectStudent[]
+  repositories       ProjectRepository[]
+
+  @@index([departmentId, status])
+  @@index([academicYear])
+}
+
+model ProjectFaculty {
+  id         String         @id @default(cuid())
+  projectId  String
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  facultyId  String
+  faculty    FacultyProfile @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  isLead     Boolean        @default(true)
+  assignedAt DateTime       @default(now())
+
+  @@unique([projectId, facultyId])
+  @@index([facultyId])
+}
+
+model ProjectStudent {
+  id         String         @id @default(cuid())
+  projectId  String
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  roleLabel  String?
+  assignedAt DateTime       @default(now())
+
+  @@unique([projectId, studentId])
+  @@index([studentId])
+}
+
+model ProjectRepository {
+  id           String     @id @default(cuid())
+  projectId    String
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  linkedAt     DateTime   @default(now())
+
+  @@unique([projectId, repositoryId])
+  @@index([repositoryId])
 }
 
 model TechnologyTag {

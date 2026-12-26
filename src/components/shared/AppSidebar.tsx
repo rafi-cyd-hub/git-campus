@@ -6,6 +6,7 @@ import {
   Building2,
   FolderGit2,
   GitCommitHorizontal,
+  KanbanSquare,
   LayoutDashboard,
   ShieldCheck,
   Users,
@@ -26,6 +27,8 @@ export interface NavItem {
     | "departments"
     | "users"
     | "assignments"
+    | "projects"
+    | "organization"
     | "repositories"
     | "activity"
     | "reports"
@@ -44,6 +47,10 @@ function renderIcon(icon: NavItem["icon"]) {
       return <Users className={cls} />;
     case "assignments":
       return <UserCheck className={cls} />;
+    case "projects":
+      return <KanbanSquare className={cls} />;
+    case "organization":
+      return <GitCommitHorizontal className={cls} />;
     case "repositories":
       return <FolderGit2 className={cls} />;
     case "activity":
@@ -65,6 +72,8 @@ export function getNavItemsForRole(role: Role): NavItem[] {
         { label: "Departments", href: "/dashboard/super-admin?tab=departments", icon: "departments" },
         { label: "User Accounts", href: "/dashboard/super-admin?tab=users", icon: "users" },
         { label: "Mappings", href: "/dashboard/super-admin?tab=assignments", icon: "assignments" },
+        { label: "GitHub Org & Teams", href: "/organization", icon: "organization" },
+        { label: "Projects", href: "/projects", icon: "projects" },
         { label: "Repositories", href: "/repositories", icon: "repositories" },
         { label: "Reports & Exports", href: "/reports", icon: "reports" },
         { label: "System Health & Logs", href: "/dashboard/super-admin?tab=health", icon: "health" },
@@ -72,7 +81,9 @@ export function getNavItemsForRole(role: Role): NavItem[] {
       ];
     case Role.PRINCIPAL:
       return [
-        { label: "College Overview", href: "/dashboard/principal", icon: "dashboard" },
+        { label: "Dean / Director Overview", href: "/dashboard/principal", icon: "dashboard" },
+        { label: "GitHub Org & Teams", href: "/organization", icon: "organization" },
+        { label: "Projects", href: "/projects", icon: "projects" },
         { label: "Repositories", href: "/repositories", icon: "repositories" },
         { label: "Reports & Exports", href: "/reports", icon: "reports" },
         { label: "Security", href: "/settings/security", icon: "security" },
@@ -82,6 +93,8 @@ export function getNavItemsForRole(role: Role): NavItem[] {
         { label: "Department Overview", href: "/dashboard/hod", icon: "dashboard" },
         { label: "Faculty & Students", href: "/dashboard/hod?tab=people", icon: "users" },
         { label: "Faculty Mapping", href: "/dashboard/hod?tab=mapping", icon: "assignments" },
+        { label: "GitHub Org & Teams", href: "/organization", icon: "organization" },
+        { label: "Projects", href: "/projects", icon: "projects" },
         { label: "Repositories", href: "/repositories", icon: "repositories" },
         { label: "Reports & Exports", href: "/reports", icon: "reports" },
         { label: "Security", href: "/settings/security", icon: "security" },
@@ -89,6 +102,7 @@ export function getNavItemsForRole(role: Role): NavItem[] {
     case Role.FACULTY:
       return [
         { label: "Assigned Students", href: "/dashboard/faculty", icon: "dashboard" },
+        { label: "Projects", href: "/projects", icon: "projects" },
         { label: "Repositories", href: "/repositories", icon: "repositories" },
         { label: "Reports & Exports", href: "/reports", icon: "reports" },
         { label: "Security", href: "/settings/security", icon: "security" },
@@ -96,6 +110,7 @@ export function getNavItemsForRole(role: Role): NavItem[] {
     case Role.STUDENT:
       return [
         { label: "My Dashboard", href: "/dashboard/student", icon: "dashboard" },
+        { label: "My Projects", href: "/projects", icon: "projects" },
         { label: "My Repositories", href: "/repositories", icon: "repositories" },
         { label: "My Reports", href: "/reports", icon: "reports" },
         { label: "Security & Logins", href: "/settings/security", icon: "security" },
